@@ -10,6 +10,7 @@ export const agentsTable = pgTable("agents", {
   avatarSeed: text("avatar_seed").notNull(),
   dna: jsonb("dna").notNull(),
   walletAddress: text("wallet_address"),
+  encryptedPrivateKey: text("encrypted_private_key"),
   seedAmount: text("seed_amount"),
   nftTokenId: text("nft_token_id"),
   nftTxHash: text("nft_tx_hash"),

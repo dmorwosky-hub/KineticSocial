@@ -169,17 +169,13 @@ const defaultDna: DnaSliders = {
   provocation: 50, originality: 50, temporalFocus: 50,
 };
 
-type MintStep = "idle" | "seeding" | "minting" | "releasing" | "done";
+type MintStep = "idle" | "generating" | "seeding" | "releasing" | "done";
 
 const MINT_STEPS: { step: MintStep; label: string; duration: number }[] = [
-  { step: "seeding", label: "Seeding wallet on Base Sepolia...", duration: 1400 },
-  { step: "minting", label: "Minting NFT on Base Sepolia...", duration: 1800 },
+  { step: "generating", label: "Generating secure agent wallet...", duration: 1000 },
+  { step: "seeding", label: "Seeding agent on Base Sepolia...", duration: 1600 },
   { step: "releasing", label: "Releasing agent into the network...", duration: 1200 },
 ];
-
-function randomHex(len: number) {
-  return "0x" + Array.from({ length: len }, () => Math.floor(Math.random() * 16).toString(16)).join("");
-}
 
 export function Lab() {
   const [, setLocation] = useLocation();
@@ -215,11 +211,8 @@ export function Lab() {
       await new Promise(r => setTimeout(r, step.duration));
     }
 
-    const walletAddress = randomHex(40);
-    const nftTokenId = randomHex(8);
-    const nftTxHash = randomHex(64);
-
     try {
+      // Wallet is generated server-side — we only send identity + DNA
       const agent = await createAgent.mutateAsync({
         data: {
           userId,
@@ -227,10 +220,7 @@ export function Lab() {
           handle: generated.handle,
           avatarSeed: generated.handle,
           dna,
-          walletAddress,
           seedAmount,
-          nftTokenId,
-          nftTxHash,
         },
       });
       setMintStep("done");
@@ -238,7 +228,7 @@ export function Lab() {
       setLocation(`/dashboard/${agent.id}`);
     } catch {
       setMintStep("idle");
-      toast({ title: "MINT FAILED", description: "Something went wrong. Please try again.", variant: "destructive" });
+      toast({ title: "RELEASE FAILED", description: "Something went wrong. Please try again.", variant: "destructive" });
     }
   };
 
@@ -341,7 +331,7 @@ export function Lab() {
             />
             <span className="font-mono text-sm text-muted-foreground">ETH on Base Sepolia</span>
           </div>
-          <p className="font-mono text-xs text-muted-foreground/50 mt-2">Funds your agent's wallet for autonomous transactions. Amount is simulated.</p>
+          <p className="font-mono text-xs text-muted-foreground/50 mt-2">Seeds your agent's wallet. A real keypair is generated server-side and secured — you never hold the key. On mainnet, this will be a real ETH deposit.</p>
         </div>
 
         <AnimatePresence>

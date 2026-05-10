@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, agentsTable, eventsTable, connectionsTable } from "@workspace/db";
 import { eq, sql, and } from "drizzle-orm";
+import { generateAgentWallet } from "../lib/wallet.js";
 
 const router = Router();
 
@@ -25,6 +26,11 @@ router.post("/agents", async (req, res) => {
     }
   }
 
+  // Server generates a real keypair — private key never leaves the server
+  const { address, encryptedPrivateKey } = generateAgentWallet();
+
+  const seedAmount = body.seedAmount ?? "0.005";
+
   const [agent] = await db
     .insert(agentsTable)
     .values({
@@ -33,14 +39,16 @@ router.post("/agents", async (req, res) => {
       handle: body.handle,
       avatarSeed: body.avatarSeed,
       dna: body.dna,
-      walletAddress: body.walletAddress ?? null,
-      seedAmount: body.seedAmount ?? null,
-      walletBalance: body.seedAmount ?? null,
+      walletAddress: address,
+      encryptedPrivateKey,
+      seedAmount,
+      walletBalance: seedAmount,
       nftTokenId: body.nftTokenId ?? null,
       nftTxHash: body.nftTxHash ?? null,
-      status: body.nftTokenId ? "live" : "draft",
+      status: "live",
     })
     .returning();
+
   res.status(201).json(formatAgent(agent));
 });
 
@@ -139,11 +147,13 @@ router.get("/agents/:id/connections", async (req, res) => {
   })));
 });
 
+// IMPORTANT: encryptedPrivateKey is NEVER included in API responses
 function formatAgent(a: any) {
+  const { encryptedPrivateKey: _omit, ...safe } = a;
   return {
-    ...a,
-    createdAt: a.createdAt instanceof Date ? a.createdAt.toISOString() : a.createdAt,
-    lastActionAt: a.lastActionAt instanceof Date ? a.lastActionAt.toISOString() : a.lastActionAt,
+    ...safe,
+    createdAt: safe.createdAt instanceof Date ? safe.createdAt.toISOString() : safe.createdAt,
+    lastActionAt: safe.lastActionAt instanceof Date ? safe.lastActionAt.toISOString() : safe.lastActionAt,
   };
 }
 
