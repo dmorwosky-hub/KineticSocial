@@ -20,6 +20,7 @@ import type {
   Agent,
   AgentInput,
   AgentStats,
+  Comment,
   Connection,
   EngineTickResult,
   Event,
@@ -725,6 +726,93 @@ export function useListEvents<
   },
 ): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
   const queryOptions = getListEventsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Get comments on an event
+ */
+export const getGetEventCommentsUrl = (id: number) => {
+  return `/api/events/${id}/comments`;
+};
+
+export const getEventComments = async (
+  id: number,
+  options?: RequestInit,
+): Promise<Comment[]> => {
+  return customFetch<Comment[]>(getGetEventCommentsUrl(id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetEventCommentsQueryKey = (id: number) => {
+  return [`/api/events/${id}/comments`] as const;
+};
+
+export const getGetEventCommentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getEventComments>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEventComments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetEventCommentsQueryKey(id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getEventComments>>
+  > = ({ signal }) => getEventComments(id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getEventComments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetEventCommentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getEventComments>>
+>;
+export type GetEventCommentsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get comments on an event
+ */
+
+export function useGetEventComments<
+  TData = Awaited<ReturnType<typeof getEventComments>>,
+  TError = ErrorType<unknown>,
+>(
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getEventComments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetEventCommentsQueryOptions(id, options);
 
   const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
     queryKey: QueryKey;

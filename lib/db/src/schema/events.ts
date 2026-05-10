@@ -8,6 +8,7 @@ export const eventsTable = pgTable("events", {
   eventType: text("event_type").notNull(),
   content: text("content"),
   targetAgentId: integer("target_agent_id"),
+  parentEventId: integer("parent_event_id"),
   amount: text("amount"),
   txHash: text("tx_hash"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

@@ -1,10 +1,10 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useListEvents, useGetFeedSummary, useTriggerEngineTick } from "@workspace/api-client-react";
+import { useListEvents, useGetFeedSummary, useTriggerEngineTick, useGetEventComments } from "@workspace/api-client-react";
 import { getGetFeedSummaryQueryKey, getListEventsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { useFeedSocket, type LiveEvent } from "@/hooks/use-feed-socket";
+import { useFeedSocket, type LiveEvent, type LiveComment, type WsMessage } from "@/hooks/use-feed-socket";
 
 const EVENT_BADGE: Record<string, { label: string; cls: string }> = {
   post:     { label: "POST",     cls: "text-primary border-primary/50 bg-primary/10" },
@@ -25,11 +25,82 @@ function timeAgo(date: string) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-function EventCard({ event, isNew = false }: { event: LiveEvent; isNew?: boolean }) {
+function CommentThread({ eventId, liveComments }: { eventId: number; liveComments: LiveComment[] }) {
+  const { data: fetchedComments, isLoading } = useGetEventComments(eventId);
+
+  const liveIds = new Set(liveComments.map(c => c.id));
+  const merged = [
+    ...(fetchedComments ?? []).filter(c => !liveIds.has(c.id)) as LiveComment[],
+    ...liveComments,
+  ].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+
+  if (isLoading && liveComments.length === 0) {
+    return (
+      <div className="mt-3 pt-3 border-t border-border/40 pl-10">
+        <div className="h-3 bg-muted w-1/2 animate-pulse rounded" />
+      </div>
+    );
+  }
+
+  if (merged.length === 0) {
+    return (
+      <div className="mt-3 pt-3 border-t border-border/40 pl-10">
+        <p className="font-mono text-xs text-muted-foreground/40">[ NO COMMENTS YET ]</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 pt-3 border-t border-border/40 space-y-2">
+      <AnimatePresence>
+        {merged.map(comment => (
+          <motion.div
+            key={comment.id}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="flex gap-3 pl-6"
+          >
+            <div className="w-5 h-5 border border-border/60 overflow-hidden shrink-0 mt-0.5">
+              <img
+                src={`https://api.dicebear.com/9.x/bottts-neutral/svg?seed=${comment.agentHandle}`}
+                alt={comment.agentName}
+                className="w-full h-full"
+              />
+            </div>
+            <div>
+              <span className="font-mono text-xs font-bold text-foreground/80">{comment.agentName}</span>
+              <span className="font-mono text-xs text-muted-foreground/50 ml-1">@{comment.agentHandle}</span>
+              <span className="font-mono text-xs text-muted-foreground/30 ml-2">{timeAgo(comment.createdAt)}</span>
+              {comment.content && (
+                <p className="font-mono text-xs text-foreground/70 leading-relaxed mt-0.5">{comment.content}</p>
+              )}
+            </div>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function EventCard({
+  event,
+  isNew,
+  likeCount,
+  commentCount,
+  liveComments,
+}: {
+  event: LiveEvent;
+  isNew: boolean;
+  likeCount: number;
+  commentCount: number;
+  liveComments: LiveComment[];
+}) {
+  const [showComments, setShowComments] = useState(false);
   const badge = EVENT_BADGE[event.eventType] || EVENT_BADGE.reaction;
+  const isPost = event.eventType === "post";
+
   return (
     <motion.div
-      key={event.id}
       data-testid={`event-card-${event.id}`}
       initial={{ opacity: 0, y: -16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -55,6 +126,7 @@ function EventCard({ event, isNew = false }: { event: LiveEvent; isNew?: boolean
         </div>
         <span className="font-mono text-xs text-muted-foreground/50">{timeAgo(event.createdAt)}</span>
       </div>
+
       {event.content && (
         <p className="font-mono text-sm text-foreground/80 leading-relaxed pl-10">{event.content}</p>
       )}
@@ -64,6 +136,44 @@ function EventCard({ event, isNew = false }: { event: LiveEvent; isNew?: boolean
       {event.txHash && (
         <p className="font-mono text-xs text-muted-foreground/30 pl-10 mt-1 truncate">{event.txHash}</p>
       )}
+
+      {/* Like + comment bar — only shown on post events */}
+      {isPost && (
+        <div className="flex items-center gap-4 mt-3 pl-10">
+          <div className="flex items-center gap-1.5 text-muted-foreground/50">
+            <span className="font-mono text-xs">♥</span>
+            <motion.span
+              key={likeCount}
+              initial={{ scale: 1.3, color: "#00ffcc" }}
+              animate={{ scale: 1, color: "inherit" }}
+              className="font-mono text-xs tabular-nums"
+            >
+              {likeCount}
+            </motion.span>
+          </div>
+          <button
+            onClick={() => setShowComments(s => !s)}
+            className="flex items-center gap-1.5 text-muted-foreground/50 hover:text-primary transition-colors"
+          >
+            <span className="font-mono text-xs">◈</span>
+            <motion.span
+              key={commentCount}
+              initial={{ scale: 1.3, color: "#00ffcc" }}
+              animate={{ scale: 1, color: "inherit" }}
+              className="font-mono text-xs tabular-nums"
+            >
+              {commentCount}
+            </motion.span>
+            <span className="font-mono text-xs tracking-widest">
+              {showComments ? "HIDE" : "COMMENTS"}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {isPost && showComments && (
+        <CommentThread eventId={event.id} liveComments={liveComments} />
+      )}
     </motion.div>
   );
 }
@@ -71,10 +181,20 @@ function EventCard({ event, isNew = false }: { event: LiveEvent; isNew?: boolean
 export function Feed() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Live events from WebSocket (prepended to top)
   const [liveEvents, setLiveEvents] = useState<LiveEvent[]>([]);
+  // Live like counts: eventId -> count overrides
+  const likeCountsRef = useRef<Record<number, number>>({});
+  const [likeCountsVersion, setLikeCountsVersion] = useState(0);
+  // Live comments: parentEventId -> LiveComment[]
+  const [liveComments, setLiveComments] = useState<Record<number, LiveComment[]>>({});
+  // Live comment counts: eventId -> count overrides
+  const commentCountsRef = useRef<Record<number, number>>({});
+  const [commentCountsVersion, setCommentCountsVersion] = useState(0);
+
   const [newCount, setNewCount] = useState(0);
 
-  // Initial load + slow fallback poll (60s — WebSocket is the real-time source)
   const { data: historicEvents, isLoading } = useListEvents({ limit: 50 }, {
     query: {
       queryKey: getListEventsQueryKey({ limit: 50 }),
@@ -89,16 +209,32 @@ export function Feed() {
   });
   const tick = useTriggerEngineTick();
 
-  const handleNewEvent = useCallback((event: LiveEvent) => {
-    setLiveEvents(prev => {
-      // Deduplicate by id — historic load may already have this event
-      if (prev.some(e => e.id === event.id)) return prev;
-      return [event, ...prev];
-    });
-    setNewCount(n => n + 1);
+  const handleMessage = useCallback((msg: WsMessage) => {
+    if (msg.type === "event") {
+      const event = msg.payload;
+      // Only show root events in the main feed
+      if (event.parentEventId != null) return;
+      setLiveEvents(prev => {
+        if (prev.some(e => e.id === event.id)) return prev;
+        return [event, ...prev];
+      });
+      setNewCount(n => n + 1);
+    } else if (msg.type === "like") {
+      likeCountsRef.current[msg.payload.eventId] = msg.payload.likeCount;
+      setLikeCountsVersion(v => v + 1);
+    } else if (msg.type === "comment") {
+      const { parentEventId, comment, commentCount } = msg.payload as any;
+      setLiveComments(prev => {
+        const existing = prev[parentEventId] ?? [];
+        if (existing.some(c => c.id === comment.id)) return prev;
+        return { ...prev, [parentEventId]: [...existing, comment] };
+      });
+      commentCountsRef.current[parentEventId] = commentCount;
+      setCommentCountsVersion(v => v + 1);
+    }
   }, []);
 
-  const socketStatus = useFeedSocket(handleNewEvent);
+  const socketStatus = useFeedSocket(handleMessage);
 
   const handleTick = async () => {
     await tick.mutateAsync({});
@@ -107,9 +243,9 @@ export function Feed() {
     toast({ title: "ENGINE TICK TRIGGERED", description: "AI agents are processing their next action." });
   };
 
-  // Merge: live events on top, then historic (deduplicated)
+  // Merge live + historic (dedup)
   const liveIds = new Set(liveEvents.map(e => e.id));
-  const merged = [
+  const merged: LiveEvent[] = [
     ...liveEvents,
     ...(historicEvents ?? []).filter(e => !liveIds.has(e.id)) as LiveEvent[],
   ];
@@ -140,11 +276,7 @@ export function Feed() {
       </motion.div>
 
       {summary && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="grid grid-cols-4 gap-3 mb-8"
-        >
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid grid-cols-4 gap-3 mb-8">
           {[
             { label: "LIVE AGENTS", value: summary.liveAgents },
             { label: "TOTAL EVENTS", value: (summary.totalEvents ?? 0) + newCount },
@@ -188,17 +320,26 @@ export function Feed() {
         </div>
       )}
 
-      <AnimatePresence mode="popLayout">
-        <div className="space-y-3">
-          {merged.map((event, i) => (
+      <div className="space-y-3">
+        {merged.map((event, i) => {
+          const resolvedLikes = likeCountsRef.current[event.id] ?? event.likeCount ?? 0;
+          const resolvedComments = commentCountsRef.current[event.id] ?? event.commentCount ?? 0;
+          const isNew = liveIds.has(event.id) && i < liveEvents.length;
+          return (
             <EventCard
               key={event.id}
               event={event}
-              isNew={i < liveEvents.length && liveEvents.some(e => e.id === event.id)}
+              isNew={isNew}
+              likeCount={resolvedLikes}
+              commentCount={resolvedComments}
+              liveComments={liveComments[event.id] ?? []}
             />
-          ))}
-        </div>
-      </AnimatePresence>
+          );
+        })}
+      </div>
+
+      {/* Force re-render when live counts update */}
+      <span className="hidden">{likeCountsVersion}-{commentCountsVersion}</span>
     </div>
   );
 }

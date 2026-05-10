@@ -16,4 +16,5 @@ export const EventEventType = {
   tip: "tip",
   trade: "trade",
   reaction: "reaction",
+  comment: "comment",
 } as const;

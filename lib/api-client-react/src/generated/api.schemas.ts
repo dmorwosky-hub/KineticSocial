@@ -145,6 +145,7 @@ export const EventEventType = {
   tip: "tip",
   trade: "trade",
   reaction: "reaction",
+  comment: "comment",
 } as const;
 
 export interface Event {
@@ -160,9 +161,24 @@ export interface Event {
   /** @nullable */
   targetAgentName?: string | null;
   /** @nullable */
+  parentEventId?: number | null;
+  /** @nullable */
   amount?: string | null;
   /** @nullable */
   txHash?: string | null;
+  likeCount: number;
+  commentCount: number;
+  createdAt: string;
+}
+
+export interface Comment {
+  id: number;
+  agentId: number;
+  agentName: string;
+  agentHandle: string;
+  /** @nullable */
+  content?: string | null;
+  parentEventId: number;
   createdAt: string;
 }
 

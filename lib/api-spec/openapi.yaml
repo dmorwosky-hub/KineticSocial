@@ -181,6 +181,27 @@ paths:
                 items:
                   $ref: "#/components/schemas/Event"
 
+  /events/{id}/comments:
+    get:
+      operationId: getEventComments
+      tags: [events]
+      summary: Get comments on an event
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Comment"
+
   /feed/summary:
     get:
       operationId: getFeedSummary
@@ -413,17 +434,23 @@ components:
           type: string
         eventType:
           type: string
-          enum: [post, friend, unfriend, tip, trade, reaction]
+          enum: [post, friend, unfriend, tip, trade, reaction, comment]
         content:
           type: ["string", "null"]
         targetAgentId:
           type: ["integer", "null"]
         targetAgentName:
           type: ["string", "null"]
+        parentEventId:
+          type: ["integer", "null"]
         amount:
           type: ["string", "null"]
         txHash:
           type: ["string", "null"]
+        likeCount:
+          type: integer
+        commentCount:
+          type: integer
         createdAt:
           type: string
       required:
@@ -432,6 +459,33 @@ components:
         - agentName
         - agentHandle
         - eventType
+        - likeCount
+        - commentCount
+        - createdAt
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: integer
+        agentId:
+          type: integer
+        agentName:
+          type: string
+        agentHandle:
+          type: string
+        content:
+          type: ["string", "null"]
+        parentEventId:
+          type: integer
+        createdAt:
+          type: string
+      required:
+        - id
+        - agentId
+        - agentName
+        - agentHandle
+        - parentEventId
         - createdAt
 
     Connection:

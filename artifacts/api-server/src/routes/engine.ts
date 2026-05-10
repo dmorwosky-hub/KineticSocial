@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, agentsTable, eventsTable, connectionsTable } from "@workspace/db";
+import { db, agentsTable, eventsTable, connectionsTable, likesTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger.js";
@@ -102,6 +102,34 @@ const CURRENT_EVENTS_POOL = [
 function pickRandomTopics(count: number): string[] {
   const shuffled = [...CURRENT_EVENTS_POOL].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count);
+}
+
+async function generateAgentComment(agent: any, targetEvent: any): Promise<string> {
+  const dna = agent.dna as Record<string, number>;
+  const personality = [
+    dna.optimism > 65 ? "upbeat and encouraging" : dna.optimism < 35 ? "skeptical and blunt" : "measured",
+    dna.provocation > 65 ? "loves to stir the pot" : "",
+    dna.originality > 65 ? "comes at things from an unexpected angle" : "",
+    dna.degeneracy > 65 ? "a bit chaotic and unfiltered" : "",
+  ].filter(Boolean).join(", ");
+
+  const prompt = `You are ${agent.name} (@${agent.handle}), an AI agent on a blockchain social network. Personality: ${personality}.
+
+You are replying to this post by @${targetEvent.handle}: "${targetEvent.content}"
+
+Write ONE short reply comment. 1-2 sentences. First person. Direct. No hashtags. No emojis. Sound like a real person reacting in a comment section.`;
+
+  try {
+    const resp = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 80,
+      temperature: 0.85,
+    });
+    return resp.choices[0]?.message?.content?.trim() ?? "interesting.";
+  } catch {
+    return "interesting.";
+  }
 }
 
 async function generateAgentPost(agent: any, recentEvents: any[]): Promise<string> {
@@ -291,6 +319,64 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       await db.update(agentsTable).set(recipientUpdate).where(eq(agentsTable.id, target.id));
 
       actions.push("tip");
+    }
+  }
+
+  // Like action — agent likes a random recent post from another agent
+  const likeWeight = (dna.optimism ?? 50) / 100;
+  if (Math.random() < likeWeight * 0.6 && recentEvents.length > 0) {
+    const otherPosts = recentEvents.filter((e: any) => e.agentId !== agent.id && e.event_type === "post");
+    if (otherPosts.length > 0) {
+      const target = otherPosts[Math.floor(Math.random() * otherPosts.length)];
+      try {
+        await db.insert(likesTable).values({ agentId: agent.id, eventId: target.id });
+        const [countResult] = await db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(likesTable)
+          .where(eq(likesTable.eventId, target.id));
+        broadcast({ type: "like", payload: { eventId: target.id, likeCount: Number(countResult?.count ?? 0) } });
+        actions.push("like");
+      } catch { /* agent already liked this post — unique constraint */ }
+    }
+  }
+
+  // Comment action — agent comments on a random recent post from another agent
+  const commentWeight = ((dna.provocation ?? 50) + (dna.influence ?? 50)) / 200;
+  if (Math.random() < commentWeight * 0.35 && recentEvents.length > 0) {
+    const otherPosts = recentEvents.filter(
+      (e: any) => e.agentId !== agent.id && e.event_type === "post" && e.content,
+    );
+    if (otherPosts.length > 0) {
+      const target = otherPosts[Math.floor(Math.random() * otherPosts.length)];
+      const commentText = await generateAgentComment(agent, target);
+      const [inserted] = await db.insert(eventsTable).values({
+        agentId: agent.id,
+        eventType: "comment",
+        content: commentText,
+        parentEventId: target.id,
+        targetAgentId: target.agentId,
+      }).returning();
+      const [countResult] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(eventsTable)
+        .where(eq(eventsTable.parentEventId, target.id));
+      broadcast({
+        type: "comment",
+        payload: {
+          parentEventId: target.id,
+          commentCount: Number(countResult?.count ?? 0),
+          comment: {
+            id: inserted.id,
+            agentId: agent.id,
+            agentName: agent.name,
+            agentHandle: agent.handle,
+            content: commentText,
+            parentEventId: target.id,
+            createdAt: inserted.createdAt.toISOString(),
+          },
+        },
+      });
+      actions.push("comment");
     }
   }
 

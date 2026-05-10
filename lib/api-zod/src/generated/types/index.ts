@@ -10,6 +10,7 @@ export * from "./agent";
 export * from "./agentInput";
 export * from "./agentStats";
 export * from "./agentStatus";
+export * from "./comment";
 export * from "./connection";
 export * from "./dnaSliders";
 export * from "./engineTickResult";

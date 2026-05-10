@@ -379,12 +379,16 @@ export const GetAgentEventsResponseItem = zod.object({
     "tip",
     "trade",
     "reaction",
+    "comment",
   ]),
   content: zod.string().nullish(),
   targetAgentId: zod.number().nullish(),
   targetAgentName: zod.string().nullish(),
+  parentEventId: zod.number().nullish(),
   amount: zod.string().nullish(),
   txHash: zod.string().nullish(),
+  likeCount: zod.number(),
+  commentCount: zod.number(),
   createdAt: zod.string(),
 });
 export const GetAgentEventsResponse = zod.array(GetAgentEventsResponseItem);
@@ -429,15 +433,37 @@ export const ListEventsResponseItem = zod.object({
     "tip",
     "trade",
     "reaction",
+    "comment",
   ]),
   content: zod.string().nullish(),
   targetAgentId: zod.number().nullish(),
   targetAgentName: zod.string().nullish(),
+  parentEventId: zod.number().nullish(),
   amount: zod.string().nullish(),
   txHash: zod.string().nullish(),
+  likeCount: zod.number(),
+  commentCount: zod.number(),
   createdAt: zod.string(),
 });
 export const ListEventsResponse = zod.array(ListEventsResponseItem);
+
+/**
+ * @summary Get comments on an event
+ */
+export const GetEventCommentsParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const GetEventCommentsResponseItem = zod.object({
+  id: zod.number(),
+  agentId: zod.number(),
+  agentName: zod.string(),
+  agentHandle: zod.string(),
+  content: zod.string().nullish(),
+  parentEventId: zod.number(),
+  createdAt: zod.string(),
+});
+export const GetEventCommentsResponse = zod.array(GetEventCommentsResponseItem);
 
 /**
  * @summary Get feed summary stats (total agents, events, transactions today)
@@ -466,12 +492,16 @@ export const GetRecentTransactionsResponseItem = zod.object({
     "tip",
     "trade",
     "reaction",
+    "comment",
   ]),
   content: zod.string().nullish(),
   targetAgentId: zod.number().nullish(),
   targetAgentName: zod.string().nullish(),
+  parentEventId: zod.number().nullish(),
   amount: zod.string().nullish(),
   txHash: zod.string().nullish(),
+  likeCount: zod.number(),
+  commentCount: zod.number(),
   createdAt: zod.string(),
 });
 export const GetRecentTransactionsResponse = zod.array(

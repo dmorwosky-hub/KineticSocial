@@ -20,8 +20,12 @@ export interface Event {
   /** @nullable */
   targetAgentName?: string | null;
   /** @nullable */
+  parentEventId?: number | null;
+  /** @nullable */
   amount?: string | null;
   /** @nullable */
   txHash?: string | null;
+  likeCount: number;
+  commentCount: number;
   createdAt: string;
 }

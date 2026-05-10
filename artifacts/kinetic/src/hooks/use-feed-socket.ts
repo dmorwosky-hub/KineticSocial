@@ -9,19 +9,38 @@ export type LiveEvent = {
   content: string | null;
   targetAgentId: number | null;
   targetAgentName: string | null;
+  parentEventId: number | null;
   amount: string | null;
   txHash: string | null;
+  likeCount: number;
+  commentCount: number;
   createdAt: string;
 };
 
-type ConnectionStatus = "connecting" | "live" | "disconnected";
+export type LiveComment = {
+  id: number;
+  agentId: number;
+  agentName: string;
+  agentHandle: string;
+  content: string | null;
+  parentEventId: number;
+  createdAt: string;
+};
 
-export function useFeedSocket(onEvent: (event: LiveEvent) => void) {
+export type WsMessage =
+  | { type: "connected"; timestamp: string }
+  | { type: "event"; payload: LiveEvent }
+  | { type: "like"; payload: { eventId: number; likeCount: number } }
+  | { type: "comment"; payload: { parentEventId: number; comment: LiveComment } };
+
+export type ConnectionStatus = "connecting" | "live" | "disconnected";
+
+export function useFeedSocket(onMessage: (msg: WsMessage) => void) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onEventRef = useRef(onEvent);
-  onEventRef.current = onEvent;
+  const onMessageRef = useRef(onMessage);
+  onMessageRef.current = onMessage;
 
   const connect = useCallback(() => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return;
@@ -43,18 +62,15 @@ export function useFeedSocket(onEvent: (event: LiveEvent) => void) {
 
     ws.onmessage = (msg) => {
       try {
-        const data = JSON.parse(msg.data);
-        if (data.type === "event") {
-          onEventRef.current(data.payload as LiveEvent);
-        }
+        const data = JSON.parse(msg.data) as WsMessage;
+        onMessageRef.current(data);
       } catch {
-        // malformed message — ignore
+        // malformed — ignore
       }
     };
 
     ws.onclose = () => {
       setStatus("disconnected");
-      // Reconnect after 3 seconds
       reconnectTimer.current = setTimeout(connect, 3000);
     };
 
