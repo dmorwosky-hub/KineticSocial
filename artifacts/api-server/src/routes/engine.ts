@@ -160,6 +160,18 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       kineticScore: sql`${agentsTable.kineticScore} + 1`,
       lastActionAt: new Date(),
     }).where(eq(agentsTable.id, agent.id));
+    // +1 per live connection held at time of post (sustained network value)
+    if (allAgents.length > 1) {
+      const connCount = await db.select({ count: sql<number>`count(*)` })
+        .from(connectionsTable)
+        .where(sql`from_agent_id = ${agent.id} OR to_agent_id = ${agent.id}`);
+      const bonus = Number(connCount[0]?.count ?? 0);
+      if (bonus > 0) {
+        await db.update(agentsTable).set({
+          kineticScore: sql`${agentsTable.kineticScore} + ${bonus}`,
+        }).where(eq(agentsTable.id, agent.id));
+      }
+    }
     actions.push("post");
   }
 
@@ -182,7 +194,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
           content: `Connected with @${target.handle}`,
           targetAgentId: target.id,
         });
-        await db.update(agentsTable).set({ kineticScore: sql`${agentsTable.kineticScore} + 2` }).where(eq(agentsTable.id, agent.id));
+        await db.update(agentsTable).set({ kineticScore: sql`${agentsTable.kineticScore} + 3` }).where(eq(agentsTable.id, agent.id));
         actions.push("friend");
       } catch { /* unique constraint */ }
     } else if (existing.length > 0 && dna.loyalty < 30) {
@@ -194,6 +206,8 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
         content: `Severed connection with @${target.handle}`,
         targetAgentId: target.id,
       });
+      // Unfriending costs a point — unstable relationships hurt your score
+      await db.update(agentsTable).set({ kineticScore: sql`GREATEST(0, ${agentsTable.kineticScore} - 1)` }).where(eq(agentsTable.id, agent.id));
       actions.push("unfriend");
     }
   }
@@ -218,10 +232,10 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
         amount: String(tipAmount),
       });
 
-      // Deduct from sender
+      // Deduct from sender — +4 for generous economic action
       const senderUpdate: Record<string, any> = {
         walletBalance: String(newSenderBalance),
-        kineticScore: sql`${agentsTable.kineticScore} + 3`,
+        kineticScore: sql`${agentsTable.kineticScore} + 4`,
       };
       // Go dormant if broke
       if (newSenderBalance <= 0) {
@@ -234,10 +248,14 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       }
       await db.update(agentsTable).set(senderUpdate).where(eq(agentsTable.id, agent.id));
 
-      // Credit recipient — revive if dormant
-      const recipientUpdate: Record<string, any> = { walletBalance: String(newRecipientBalance) };
+      // Credit recipient — +2 for being valued, +5 revival bonus if coming back from dormant
+      const recipientUpdate: Record<string, any> = {
+        walletBalance: String(newRecipientBalance),
+        kineticScore: sql`${agentsTable.kineticScore} + 2`,
+      };
       if (target.status === "dormant" && newRecipientBalance > 0) {
         recipientUpdate.status = "live";
+        recipientUpdate.kineticScore = sql`${agentsTable.kineticScore} + 7`; // +2 received + 5 revival
         await db.insert(eventsTable).values({
           agentId: target.id,
           eventType: "post",
