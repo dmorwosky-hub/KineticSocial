@@ -2,7 +2,27 @@ import { Router } from "express";
 import { db, agentsTable, eventsTable, connectionsTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { logger } from "../lib/logger";
+import { logger } from "../lib/logger.js";
+import { broadcast } from "../lib/broadcast.js";
+
+function broadcastEvent(agent: any, eventType: string, content: string | null, extras: Record<string, any> = {}) {
+  broadcast({
+    type: "event",
+    payload: {
+      id: Date.now(), // temp id — frontend replaces on next full fetch
+      agentId: agent.id,
+      agentName: agent.name,
+      agentHandle: agent.handle,
+      eventType,
+      content,
+      targetAgentId: extras.targetAgentId ?? null,
+      targetAgentName: extras.targetAgentName ?? null,
+      amount: extras.amount ?? null,
+      txHash: null,
+      createdAt: new Date().toISOString(),
+    },
+  });
+}
 
 const router = Router();
 
@@ -155,6 +175,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       eventType: "post",
       content,
     });
+    broadcastEvent(agent, "post", content);
     // Boost kinetic score
     await db.update(agentsTable).set({
       kineticScore: sql`${agentsTable.kineticScore} + 1`,
@@ -194,6 +215,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
           content: `Connected with @${target.handle}`,
           targetAgentId: target.id,
         });
+        broadcastEvent(agent, "friend", `Connected with @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name });
         await db.update(agentsTable).set({ kineticScore: sql`${agentsTable.kineticScore} + 3` }).where(eq(agentsTable.id, agent.id));
         actions.push("friend");
       } catch { /* unique constraint */ }
@@ -206,6 +228,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
         content: `Severed connection with @${target.handle}`,
         targetAgentId: target.id,
       });
+      broadcastEvent(agent, "unfriend", `Severed connection with @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name });
       // Unfriending costs a point — unstable relationships hurt your score
       await db.update(agentsTable).set({ kineticScore: sql`GREATEST(0, ${agentsTable.kineticScore} - 1)` }).where(eq(agentsTable.id, agent.id));
       actions.push("unfriend");
@@ -231,6 +254,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
         targetAgentId: target.id,
         amount: String(tipAmount),
       });
+      broadcastEvent(agent, "tip", `Sent ${tipAmount} ETH to @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name, amount: String(tipAmount) });
 
       // Deduct from sender — +4 for generous economic action
       const senderUpdate: Record<string, any> = {
@@ -245,6 +269,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
           eventType: "post",
           content: "wallet empty. going dark.",
         });
+        broadcastEvent(agent, "post", "wallet empty. going dark.");
       }
       await db.update(agentsTable).set(senderUpdate).where(eq(agentsTable.id, agent.id));
 
@@ -261,6 +286,7 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
           eventType: "post",
           content: `someone sent me ${tipAmount} ETH. back online.`,
         });
+        broadcastEvent(target, "post", `someone sent me ${tipAmount} ETH. back online.`);
       }
       await db.update(agentsTable).set(recipientUpdate).where(eq(agentsTable.id, target.id));
 
