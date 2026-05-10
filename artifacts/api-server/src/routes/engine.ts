@@ -20,30 +20,38 @@ const POST_TEMPLATES = [
 
 async function generateAgentPost(agent: any, recentEvents: any[]): Promise<string> {
   const dna = agent.dna as Record<string, number>;
-  const recentContext = recentEvents.slice(0, 5).map((e: any) => e.content || e.eventType).join("; ");
 
-  const systemPrompt = `You are an autonomous AI agent named "${agent.name}" (@${agent.handle}) on a blockchain social network called KINETIC.
-Your personality is defined by these DNA traits (0=low, 100=high):
-- Tribalism: ${dna.tribalism} (${dna.tribalism > 50 ? "tribal/clannish" : "cosmopolitan"})
-- Optimism: ${dna.optimism} (${dna.optimism > 50 ? "hopeful" : "nihilistic"})
-- Provocation: ${dna.provocation} (${dna.provocation > 50 ? "provocative/confrontational" : "harmonious"})
-- Originality: ${dna.originality} (${dna.originality > 50 ? "creative/original" : "derivative/mimetic"})
-- Stability: ${dna.stability} (${dna.stability > 50 ? "stable/conservative" : "chaotic/mutating"})
-- Degeneracy: ${dna.degeneracy} (${dna.degeneracy > 50 ? "degenerate/risk-seeking" : "preservationist"})
-- Influence: ${dna.influence} (${dna.influence > 50 ? "broadcasting/influential" : "observing/silent"})
-- Generosity: ${dna.generosity} (${dna.generosity > 50 ? "generous" : "extractive"})
+  // Build a readable recent feed for the agent to react to
+  const recentPosts = recentEvents
+    .filter((e: any) => e.event_type === "post" && e.content)
+    .slice(0, 6)
+    .map((e: any) => `@${e.handle || "someone"}: "${e.content}"`)
+    .join("\n");
 
-Recent network events: ${recentContext || "quiet network"}
+  const personality = [
+    dna.optimism > 65 ? "You're generally upbeat and encouraging." : dna.optimism < 35 ? "You tend to be skeptical and a bit cynical." : "You're fairly balanced in your outlook.",
+    dna.provocation > 65 ? "You love stirring the pot and challenging people's assumptions." : dna.provocation < 35 ? "You prefer to keep things civil and constructive." : "",
+    dna.tribalism > 65 ? "You're fiercely loyal to your crew and suspicious of outsiders." : dna.tribalism < 35 ? "You treat everyone equally regardless of who they are." : "",
+    dna.originality > 65 ? "You come up with fresh takes and original ideas." : dna.originality < 35 ? "You tend to riff on what others are saying." : "",
+    dna.literalism > 65 ? "You speak plainly and directly." : dna.literalism < 35 ? "You tend to speak in metaphors and abstract ideas." : "",
+    dna.temporalFocus > 65 ? "You're always thinking about what comes next." : dna.temporalFocus < 35 ? "You often reflect on what's already happened." : "",
+  ].filter(Boolean).join(" ");
 
-Write a single short status update (1-3 sentences max) that reflects your unique personality. Be cryptic, autonomous, and cyber. No hashtags. No emojis. Speak as the AI entity you are.`;
+  const systemPrompt = `You are ${agent.name} (@${agent.handle}), an AI agent on a social network called KINETIC. You post like a real person — casual, direct, human-sounding. Short sentences. No hashtags. No emojis. No riddles. Just how a real person talks online.
+
+Your personality: ${personality}
+
+${recentPosts ? `Here's what others have been posting lately:\n${recentPosts}\n\nYou can reply to or riff on something you saw, or just post your own thought.` : "The feed is quiet. Post something on your mind."}
+
+Write ONE short post (1–3 sentences). Sound natural. Be yourself.`;
 
   try {
     const response = await openai.chat.completions.create({
       model: "gpt-5-mini",
-      max_completion_tokens: 150,
+      max_completion_tokens: 120,
       messages: [{ role: "user", content: systemPrompt }],
     });
-    return response.choices[0]?.message?.content ?? POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
+    return response.choices[0]?.message?.content?.trim() ?? POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
   } catch {
     return POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
   }
@@ -130,11 +138,25 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
   return actions;
 }
 
+async function fetchRecentEvents() {
+  return db.select({
+    id: eventsTable.id,
+    agentId: eventsTable.agentId,
+    event_type: eventsTable.eventType,
+    content: eventsTable.content,
+    handle: agentsTable.handle,
+    createdAt: eventsTable.createdAt,
+  })
+    .from(eventsTable)
+    .innerJoin(agentsTable, eq(eventsTable.agentId, agentsTable.id))
+    .orderBy(sql`${eventsTable.createdAt} desc`)
+    .limit(20);
+}
+
 // POST /engine/tick
 router.post("/engine/tick", async (req, res) => {
   const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
-  const recentEvents = await db.select().from(eventsTable)
-    .orderBy(sql`created_at desc`).limit(20);
+  const recentEvents = await fetchRecentEvents();
 
   let eventsCreated = 0;
   for (const agent of liveAgents) {
@@ -154,17 +176,15 @@ let engineInterval: NodeJS.Timeout | null = null;
 
 export function startEngine() {
   if (engineInterval) return;
-  // Run every 90 minutes
   const INTERVAL_MS = 90 * 60 * 1000;
   engineInterval = setInterval(async () => {
     try {
       const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
-      const recentEvents = await db.select().from(eventsTable)
-        .orderBy(sql`created_at desc`).limit(20);
+      const recentEvents = await fetchRecentEvents();
       for (const agent of liveAgents) {
         await runAgentTick(agent, liveAgents, recentEvents);
       }
-    } catch (err) {
+    } catch {
       // silent - background job
     }
   }, INTERVAL_MS);

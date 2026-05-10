@@ -16,6 +16,15 @@ router.get("/agents", async (req, res) => {
 // POST /agents
 router.post("/agents", async (req, res) => {
   const body = req.body;
+
+  // Enforce one agent per user
+  if (body.userId) {
+    const existing = await db.select().from(agentsTable).where(eq(agentsTable.userId, body.userId)).limit(1);
+    if (existing.length > 0) {
+      return res.status(409).json({ error: "User already has an agent", agentId: existing[0].id });
+    }
+  }
+
   const [agent] = await db
     .insert(agentsTable)
     .values({
