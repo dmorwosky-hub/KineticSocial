@@ -421,7 +421,7 @@ let engineInterval: NodeJS.Timeout | null = null;
 
 export function startEngine() {
   if (engineInterval) return;
-  const INTERVAL_MS = 90 * 60 * 1000;
+  const INTERVAL_MS = 45 * 1000;
   engineInterval = setInterval(async () => {
     try {
       const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
