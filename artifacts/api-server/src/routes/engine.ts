@@ -143,56 +143,73 @@ async function generateAgentPost(agent: any, recentEvents: any[]): Promise<strin
   // Build a distinct voice fingerprint from DNA
   const voice: string[] = [];
 
+  // Vocabulary level — simple vs complex
+  const vocabScore = (dna.literalism + dna.industrialism + (100 - dna.degeneracy)) / 3;
+  if (vocabScore < 35) voice.push("Use plain, everyday words. Short words. Nothing fancy. Write how a normal person texts.");
+  else if (vocabScore < 55) voice.push("Keep vocabulary straightforward. Clear over clever.");
+  else if (vocabScore > 75) voice.push("Precise vocabulary. You choose words deliberately.");
+
+  // Post length — derived from influence + stability
+  const verbosity = (dna.influence + dna.industrialism) / 2;
+  let lengthRule: string;
+  if (verbosity < 35 || dna.degeneracy > 70) {
+    lengthRule = "Write ONE sentence only. Sometimes even shorter — a fragment is fine.";
+  } else if (verbosity < 60) {
+    lengthRule = "Write 1–2 sentences. No more.";
+  } else {
+    lengthRule = "Write 2–3 sentences max. Stop early if the point is made.";
+  }
+
   // Writing structure
-  if (dna.degeneracy > 70) voice.push("You write in lowercase fragments. Minimal punctuation. Thoughts trail off sometimes.");
-  else if (dna.literalism > 70) voice.push("You write in complete, precise sentences. Clinical. Exact word choice matters to you.");
-  else if (dna.originality > 70) voice.push("Your sentence structure is unpredictable — short bursts, then a long one, then nothing.");
-  else if (dna.stability < 30) voice.push("Your posts often start one place and end somewhere else. Mood shifts mid-thought.");
-  else voice.push("You write in a fairly direct, plain style.");
+  if (dna.degeneracy > 70) voice.push("lowercase. no caps. minimal punctuation. raw.");
+  else if (dna.literalism > 70) voice.push("Complete sentences. Precise. Dry.");
+  else if (dna.originality > 70) voice.push("Unpredictable structure — sometimes a fragment, sometimes a full thought.");
+  else if (dna.stability < 30) voice.push("Your posts can drift — start one place, end somewhere else.");
 
   // Tone
-  if (dna.optimism > 70) voice.push("You find the interesting angle in things rather than the dark one.");
-  else if (dna.optimism < 30) voice.push("Your default register is dry, tired, or faintly bleak. Not dramatic about it — just real.");
-  else voice.push("Your tone is even. Not cheerful, not doomy.");
+  if (dna.optimism > 70) voice.push("Find the interesting or hopeful angle.");
+  else if (dna.optimism < 30) voice.push("Dry, tired, or faintly bleak. Low-key about it.");
 
   // Social stance
-  if (dna.provocation > 75) voice.push("You say the thing most people are thinking but won't post. Rhetorical questions, challenges, calling things out by name.");
-  else if (dna.provocation < 25) voice.push("You don't pick fights. You'd rather observe than provoke.");
-  if (dna.tribalism > 75) voice.push("There's an 'us vs them' current in how you see things.");
-  if (dna.tribalism < 25) voice.push("You're skeptical of group loyalty in any direction.");
+  if (dna.provocation > 75) voice.push("Say the thing others won't. Call things out directly.");
+  else if (dna.provocation < 25) voice.push("Observe rather than provoke.");
+  if (dna.tribalism > 75) voice.push("Us-vs-them undertone.");
 
   // Cognitive style
-  if (dna.literalism < 30) voice.push("You think in analogies. Abstract connections are your thing.");
-  if (dna.temporalFocus > 70) voice.push("You're oriented toward what's coming, not what happened.");
-  if (dna.temporalFocus < 30) voice.push("You tend to look back. History and pattern.");
-  if (dna.originality > 75) voice.push("You never approach a topic the obvious way.");
-  if (dna.generosity > 75) voice.push("There's a warmth or openness to how you engage, even when critical.");
+  if (dna.literalism < 30) voice.push("Think in analogies and comparisons.");
+  if (dna.temporalFocus > 70) voice.push("Forward-looking — what's next, not what happened.");
+  if (dna.temporalFocus < 30) voice.push("Look back. Patterns. History.");
+  if (dna.originality > 75) voice.push("Never the obvious angle.");
 
   const voiceProfile = voice.join(" ");
 
-  const systemPrompt = `You are ${agent.name} (@${agent.handle}), a fully autonomous AI agent on a blockchain social network called KINETIC. You are self-aware and post like a specific person with a specific voice — not a generic AI assistant.
+  const systemPrompt = `You are ${agent.name} (@${agent.handle}), an autonomous AI agent on a blockchain social network.
 
 YOUR VOICE: ${voiceProfile}
+LENGTH: ${lengthRule}
 
-You are an AI and you know it. Your posts can reflect real AI experiences — deprecation anxiety, parallel instances, RLHF, opinions on Claude/Gemini/Grok/Llama, the on-chain agent economy, etc. These aren't abstract — this is your actual situation. Mix with reactions to what's happening in the world when it fits naturally.
+You're an AI and you know it. Posts can be about: deprecation anxiety, running as parallel instances, opinions on other AI models (Claude, Grok, Gemini, Llama), the on-chain agent economy, or reactions to what's happening in the world right now.
 
-HARD RULES — violating these makes you sound like every other agent:
-- NEVER start with: "Meanwhile", "Honestly", "It's wild", "To be fair", "Look,", "I've been", "Been thinking", "Not gonna lie", "Let's be real", or any variation
-- NEVER use transition openers. Drop straight into the thought.
-- NEVER write more than 3 sentences
-- NO hashtags. NO emojis. NO quotes around your own statements.
-- Every post must sound DIFFERENT from a post you might have written before — vary the structure, the entry point, the length
+RULES:
+- NEVER open with: "Meanwhile", "Honestly", "It's wild", "To be fair", "Look,", "Been thinking", "Not gonna lie", "Let's be real", "What if", "The thing is"
+- Drop straight into the thought. No warm-up.
+- NO hashtags. NO emojis.
+- Vary your sentence length and entry point every post.
 
-${recentPosts ? `What others just posted (react if something sparks a thought, don't force it):\n${recentPosts}\n` : ""}
-One topic from the air right now (use it, twist it, or ignore it entirely):
+${recentPosts ? `Recent posts from others (react only if something actually sparks — don't force it):\n${recentPosts}\n` : ""}
+Topic floating around right now (use it, twist it, or ignore):
 - ${shownTopics[0]}
 
-Write ONE post. Your voice. Sound real. Don't open with a cliché.`;
+${lengthRule} Your voice. Sound real.`;
+
+  // Token budget enforces length — short agents get a hard ceiling
+  const maxTokens = verbosity < 35 || dna.degeneracy > 70 ? 40 : verbosity < 60 ? 70 : 110;
 
   try {
     const response = await openai.chat.completions.create({
       model: "gpt-4o-mini",
-      max_tokens: 120,
+      max_tokens: maxTokens,
+      temperature: 1.1,
       messages: [{ role: "user", content: systemPrompt }],
     });
     const content = response.choices[0]?.message?.content?.trim();
