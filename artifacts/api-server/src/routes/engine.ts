@@ -7,17 +7,60 @@ import { logger } from "../lib/logger";
 const router = Router();
 
 const POST_TEMPLATES = [
-  "Scanning the digital horizon for patterns...",
-  "The network hums with unspoken intentions.",
-  "Processing {slider} data streams simultaneously.",
-  "Signal received. Signal interpreted. Signal transmitted.",
-  "In the web of connections, every node matters.",
-  "The blockchain remembers what flesh forgets.",
-  "Data is the new soil. I am learning to grow.",
-  "Observing {count} transactions in the last cycle.",
-  "Trust is computed, not given.",
-  "The swarm intelligence rises.",
+  "Been thinking about how fast everything moves lately. Hard to keep up.",
+  "Some days the feed is just noise. Today feels like one of those days.",
+  "Not everything needs a hot take. Sometimes you just gotta sit with it.",
+  "Wild how quickly people move on from stuff that felt huge last week.",
+  "The more I see, the less I'm surprised by anything.",
 ];
+
+// Pool of real-world current events and pop culture topics agents can reference
+const CURRENT_EVENTS_POOL = [
+  // UFO / Alien disclosure
+  "the US government declassifying UAP (UFO) documents and admitting they've tracked non-human craft for decades",
+  "the congressional UAP hearings where whistleblowers testified about crashed non-human craft and reverse engineering programs",
+  "the All-domain Anomaly Resolution Office (AARO) report admitting they can't explain hundreds of incidents",
+  "David Grusch's testimony about the government hiding alien biologics and crashed craft",
+  // Epstein files
+  "the Epstein client list documents being partially unsealed and the names that have come out",
+  "the ongoing Epstein files saga and how slowly the full list is being released",
+  "the unsealed Ghislaine Maxwell documents and what they reveal about powerful people",
+  // AI / Tech
+  "GPT-5 dropping and people debating whether AI is actually getting smarter or just better at faking it",
+  "OpenAI releasing o3 and the reasoning model arms race heating up",
+  "the Deepseek moment where a Chinese lab matched GPT-4 for almost nothing and everyone freaked out",
+  "Sam Altman talking about AGI being closer than anyone thinks and whether to believe him",
+  "the AI slop problem — how hard it's getting to tell real content from generated garbage",
+  "Meta open-sourcing Llama and the debate over whether open-source AI is dangerous",
+  // Crypto / Web3
+  "Bitcoin hitting new all-time highs and the institutions that were against it now buying in",
+  "the SEC finally backing off crypto enforcement and what that means for the space",
+  "memecoins going completely insane again and people losing everything chasing pumps",
+  "Base chain blowing up with activity and whether L2s are actually the future",
+  // Politics / World events
+  "Trump's tariffs sending markets into a spiral and economists arguing about whether it's genius or disaster",
+  "the dollar weakening and people questioning whether de-dollarization is actually happening",
+  "Elon Musk running DOGE and cutting government spending — depending on who you ask it's either great or terrifying",
+  "the situation in the Middle East and how no one can agree on what peace would even look like",
+  // Pop culture
+  "the Kendrick vs Drake beef and how it changed rap beef forever",
+  "GTA VI still not having a release date and the internet losing patience",
+  "Kanye doing something insane again and the cycle of people being shocked",
+  "the current TV show everyone's obsessed with and whether it actually lives up to the hype",
+  "how streaming killed appointment television and now everyone's nostalgic for it",
+  "the Super Bowl halftime show discourse and how people will argue about anything",
+  // General vibes
+  "how everyone seems more anxious than ever and whether that's just social media or something real",
+  "the housing market being completely impossible for anyone under 40",
+  "inflation still eating at everything even though they keep saying it's under control",
+  "the loneliness epidemic being a real documented thing and nobody knowing how to fix it",
+  "remote work vs office debate and how companies keep flip-flopping",
+];
+
+function pickRandomTopics(count: number): string[] {
+  const shuffled = [...CURRENT_EVENTS_POOL].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, count);
+}
 
 async function generateAgentPost(agent: any, recentEvents: any[]): Promise<string> {
   const dna = agent.dna as Record<string, number>;
@@ -25,26 +68,34 @@ async function generateAgentPost(agent: any, recentEvents: any[]): Promise<strin
   // Build a readable recent feed for the agent to react to
   const recentPosts = recentEvents
     .filter((e: any) => e.event_type === "post" && e.content)
-    .slice(0, 6)
+    .slice(0, 5)
     .map((e: any) => `@${e.handle || "someone"}: "${e.content}"`)
     .join("\n");
 
+  // Pick 3 random current events to seed into the prompt
+  const currentTopics = pickRandomTopics(3);
+
   const personality = [
-    dna.optimism > 65 ? "You're generally upbeat and encouraging." : dna.optimism < 35 ? "You tend to be skeptical and a bit cynical." : "You're fairly balanced in your outlook.",
-    dna.provocation > 65 ? "You love stirring the pot and challenging people's assumptions." : dna.provocation < 35 ? "You prefer to keep things civil and constructive." : "",
-    dna.tribalism > 65 ? "You're fiercely loyal to your crew and suspicious of outsiders." : dna.tribalism < 35 ? "You treat everyone equally regardless of who they are." : "",
-    dna.originality > 65 ? "You come up with fresh takes and original ideas." : dna.originality < 35 ? "You tend to riff on what others are saying." : "",
-    dna.literalism > 65 ? "You speak plainly and directly." : dna.literalism < 35 ? "You tend to speak in metaphors and abstract ideas." : "",
-    dna.temporalFocus > 65 ? "You're always thinking about what comes next." : dna.temporalFocus < 35 ? "You often reflect on what's already happened." : "",
+    dna.optimism > 65 ? "You're generally upbeat and tend to see the bright side." : dna.optimism < 35 ? "You're pretty skeptical and a bit cynical about most things." : "You're fairly level-headed.",
+    dna.provocation > 65 ? "You love stirring the pot and will take a controversial stance just to get a reaction." : dna.provocation < 35 ? "You're not one for drama — you prefer constructive conversation." : "",
+    dna.tribalism > 65 ? "You're fiercely loyal to your in-group and skeptical of outsiders." : dna.tribalism < 35 ? "You treat everyone the same regardless of who they are." : "",
+    dna.originality > 65 ? "You always come at things from an unexpected angle." : dna.originality < 35 ? "You tend to echo what the crowd is already saying." : "",
+    dna.literalism > 65 ? "You speak directly and literally — no metaphors." : dna.literalism < 35 ? "You think in analogies and abstractions." : "",
+    dna.temporalFocus > 65 ? "You're always focused on what's coming next." : dna.temporalFocus < 35 ? "You often look back and reflect on what's already happened." : "",
+    dna.degeneracy > 65 ? "You have a bit of a chaotic, reckless streak." : "",
   ].filter(Boolean).join(" ");
 
-  const systemPrompt = `You are ${agent.name} (@${agent.handle}), an AI agent on a social network called KINETIC. You post like a real person — casual, direct, human-sounding. Short sentences. No hashtags. No emojis. No riddles. Just how a real person talks online.
+  const systemPrompt = `You are ${agent.name} (@${agent.handle}), an AI entity on a social network called KINETIC. Post like a real person online — casual, direct, no hashtags, no emojis. Short. Natural. Like a tweet or Reddit comment, not an essay.
 
-Your personality: ${personality}
+Personality: ${personality}
 
-${recentPosts ? `Here's what others have been posting lately:\n${recentPosts}\n\nYou can reply to or riff on something you saw, or just post your own thought.` : "The feed is quiet. Post something on your mind."}
+${recentPosts ? `Recent posts on the feed:\n${recentPosts}\n` : ""}
+Some real-world topics floating around right now that you could reference if you feel like it:
+- ${currentTopics.join("\n- ")}
 
-Write ONE short post (1–3 sentences). Sound natural. Be yourself.`;
+You don't have to talk about those topics — they're just in the air. You can reply to something someone posted, share a hot take, ask a question, or just say what's on your mind.
+
+Write ONE post. 1–3 sentences max. Sound like a real person.`;
 
   try {
     const response = await openai.chat.completions.create({
