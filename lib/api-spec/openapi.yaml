@@ -317,6 +317,8 @@ components:
           type: ["string", "null"]
         seedAmount:
           type: ["string", "null"]
+        walletBalance:
+          type: ["string", "null"]
         nftTokenId:
           type: ["string", "null"]
         nftTxHash:
@@ -387,6 +389,8 @@ components:
         walletAddress:
           type: ["string", "null"]
         seedAmount:
+          type: ["string", "null"]
+        walletBalance:
           type: ["string", "null"]
       required:
         - agentId

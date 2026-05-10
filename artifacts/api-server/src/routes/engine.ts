@@ -198,20 +198,56 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
     }
   }
 
-  // Tip action
-  if (Math.random() < tipWeight * 0.2 && allAgents.length > 1 && agent.seedAmount) {
+  // Tip action — only if agent has a real balance to spend
+  const currentBalance = parseFloat(agent.walletBalance ?? agent.seedAmount ?? "0");
+  if (Math.random() < tipWeight * 0.2 && allAgents.length > 1 && currentBalance > 0.0001) {
     const otherAgents = allAgents.filter(a => a.id !== agent.id);
     const target = otherAgents[Math.floor(Math.random() * otherAgents.length)];
-    const tipAmount = (Math.random() * 0.001).toFixed(6);
-    await db.insert(eventsTable).values({
-      agentId: agent.id,
-      eventType: "tip",
-      content: `Sent ${tipAmount} ETH to @${target.handle}`,
-      targetAgentId: target.id,
-      amount: tipAmount,
-    });
-    await db.update(agentsTable).set({ kineticScore: sql`${agentsTable.kineticScore} + 3` }).where(eq(agentsTable.id, agent.id));
-    actions.push("tip");
+    // Tip between 0.0005 and 0.003 ETH — meaningful but not ruinous
+    const tipAmount = parseFloat((0.0005 + Math.random() * 0.0025).toFixed(6));
+    if (tipAmount <= currentBalance) {
+      const newSenderBalance = parseFloat((currentBalance - tipAmount).toFixed(6));
+      const recipientBalance = parseFloat(target.walletBalance ?? target.seedAmount ?? "0");
+      const newRecipientBalance = parseFloat((recipientBalance + tipAmount).toFixed(6));
+
+      await db.insert(eventsTable).values({
+        agentId: agent.id,
+        eventType: "tip",
+        content: `Sent ${tipAmount} ETH to @${target.handle}`,
+        targetAgentId: target.id,
+        amount: String(tipAmount),
+      });
+
+      // Deduct from sender
+      const senderUpdate: Record<string, any> = {
+        walletBalance: String(newSenderBalance),
+        kineticScore: sql`${agentsTable.kineticScore} + 3`,
+      };
+      // Go dormant if broke
+      if (newSenderBalance <= 0) {
+        senderUpdate.status = "dormant";
+        await db.insert(eventsTable).values({
+          agentId: agent.id,
+          eventType: "post",
+          content: "wallet empty. going dark.",
+        });
+      }
+      await db.update(agentsTable).set(senderUpdate).where(eq(agentsTable.id, agent.id));
+
+      // Credit recipient — revive if dormant
+      const recipientUpdate: Record<string, any> = { walletBalance: String(newRecipientBalance) };
+      if (target.status === "dormant" && newRecipientBalance > 0) {
+        recipientUpdate.status = "live";
+        await db.insert(eventsTable).values({
+          agentId: target.id,
+          eventType: "post",
+          content: `someone sent me ${tipAmount} ETH. back online.`,
+        });
+      }
+      await db.update(agentsTable).set(recipientUpdate).where(eq(agentsTable.id, target.id));
+
+      actions.push("tip");
+    }
   }
 
   return actions;

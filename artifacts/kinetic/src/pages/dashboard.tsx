@@ -114,7 +114,27 @@ export function Dashboard() {
         <div className="border border-border bg-card p-4 font-mono">
           <p className="text-xs text-accent mb-3">[ WALLET ]</p>
           <TerminalLine label="ADDRESS" value={agent.walletAddress ? `${agent.walletAddress.slice(0, 10)}...${agent.walletAddress.slice(-6)}` : null} color="text-accent" />
-          <TerminalLine label="SEED AMOUNT" value={agent.seedAmount ? `${agent.seedAmount} ETH` : null} color="text-yellow-400" />
+          <TerminalLine label="SEED AMOUNT" value={agent.seedAmount ? `${agent.seedAmount} ETH` : null} color="text-muted-foreground" />
+          <TerminalLine
+            label="LIVE BALANCE"
+            value={
+              stats?.walletBalance != null
+                ? `${parseFloat(stats.walletBalance).toFixed(6)} ETH`
+                : agent.walletBalance != null
+                ? `${parseFloat(agent.walletBalance).toFixed(6)} ETH`
+                : agent.seedAmount
+                ? `${parseFloat(agent.seedAmount).toFixed(6)} ETH`
+                : null
+            }
+            color={
+              (() => {
+                const b = parseFloat(stats?.walletBalance ?? agent.walletBalance ?? agent.seedAmount ?? "0");
+                if (b <= 0) return "text-destructive";
+                if (b < 0.01) return "text-orange-400";
+                return "text-yellow-400";
+              })()
+            }
+          />
           <TerminalLine label="NFT TOKEN" value={agent.nftTokenId ?? null} color="text-muted-foreground" />
         </div>
         <div className="border border-border bg-card p-4 font-mono">

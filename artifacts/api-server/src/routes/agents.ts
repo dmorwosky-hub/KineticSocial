@@ -35,6 +35,7 @@ router.post("/agents", async (req, res) => {
       dna: body.dna,
       walletAddress: body.walletAddress ?? null,
       seedAmount: body.seedAmount ?? null,
+      walletBalance: body.seedAmount ?? null,
       nftTokenId: body.nftTokenId ?? null,
       nftTxHash: body.nftTxHash ?? null,
       status: body.nftTokenId ? "live" : "draft",
@@ -86,6 +87,7 @@ router.get("/agents/:id/stats", async (req, res) => {
     totalTipsReceived: Number(tipsReceived.count),
     walletAddress: agent.walletAddress,
     seedAmount: agent.seedAmount,
+    walletBalance: agent.walletBalance,
   });
 });
 

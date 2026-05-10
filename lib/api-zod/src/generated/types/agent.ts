@@ -20,6 +20,8 @@ export interface Agent {
   /** @nullable */
   seedAmount?: string | null;
   /** @nullable */
+  walletBalance?: string | null;
+  /** @nullable */
   nftTokenId?: string | null;
   /** @nullable */
   nftTxHash?: string | null;

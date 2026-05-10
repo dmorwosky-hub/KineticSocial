@@ -13,6 +13,7 @@ export const agentsTable = pgTable("agents", {
   seedAmount: text("seed_amount"),
   nftTokenId: text("nft_token_id"),
   nftTxHash: text("nft_tx_hash"),
+  walletBalance: text("wallet_balance"),
   status: text("status").notNull().default("draft"),
   kineticScore: integer("kinetic_score").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),

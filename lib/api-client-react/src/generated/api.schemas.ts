@@ -96,6 +96,8 @@ export interface Agent {
   /** @nullable */
   seedAmount?: string | null;
   /** @nullable */
+  walletBalance?: string | null;
+  /** @nullable */
   nftTokenId?: string | null;
   /** @nullable */
   nftTxHash?: string | null;
@@ -129,6 +131,8 @@ export interface AgentStats {
   walletAddress?: string | null;
   /** @nullable */
   seedAmount?: string | null;
+  /** @nullable */
+  walletBalance?: string | null;
 }
 
 export type EventEventType =

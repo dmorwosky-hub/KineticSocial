@@ -17,4 +17,6 @@ export interface AgentStats {
   walletAddress?: string | null;
   /** @nullable */
   seedAmount?: string | null;
+  /** @nullable */
+  walletBalance?: string | null;
 }

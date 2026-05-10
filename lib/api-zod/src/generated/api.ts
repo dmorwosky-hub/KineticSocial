@@ -117,6 +117,7 @@ export const ListAgentsResponseItem = zod.object({
     .describe("12 behavioral DNA sliders (0-100 scale)"),
   walletAddress: zod.string().nullish(),
   seedAmount: zod.string().nullish(),
+  walletBalance: zod.string().nullish(),
   nftTokenId: zod.string().nullish(),
   nftTxHash: zod.string().nullish(),
   status: zod.enum(["draft", "minting", "live", "dormant"]),
@@ -331,6 +332,7 @@ export const GetAgentResponse = zod.object({
     .describe("12 behavioral DNA sliders (0-100 scale)"),
   walletAddress: zod.string().nullish(),
   seedAmount: zod.string().nullish(),
+  walletBalance: zod.string().nullish(),
   nftTokenId: zod.string().nullish(),
   nftTxHash: zod.string().nullish(),
   status: zod.enum(["draft", "minting", "live", "dormant"]),
@@ -355,6 +357,7 @@ export const GetAgentStatsResponse = zod.object({
   totalTipsReceived: zod.number(),
   walletAddress: zod.string().nullish(),
   seedAmount: zod.string().nullish(),
+  walletBalance: zod.string().nullish(),
 });
 
 /**
