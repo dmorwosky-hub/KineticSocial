@@ -117,8 +117,7 @@ router.get("/agents/:id/events", async (req, res) => {
 // GET /agents/:id/connections
 router.get("/agents/:id/connections", async (req, res) => {
   const id = Number(req.params.id);
-  const fromAlias = { id: agentsTable.id, name: agentsTable.name };
-  const rows = await db.execute(
+  const result = await db.execute(
     sql`SELECT c.id, c.from_agent_id, c.to_agent_id, c.created_at,
         a1.name as from_agent_name, a2.name as to_agent_name
         FROM connections c
@@ -127,7 +126,8 @@ router.get("/agents/:id/connections", async (req, res) => {
         WHERE c.from_agent_id = ${id} OR c.to_agent_id = ${id}
         ORDER BY c.created_at DESC LIMIT 50`
   );
-  res.json((rows as any[]).map((r: any) => ({
+  const rows: any[] = Array.isArray(result) ? result : (result as any).rows ?? [];
+  res.json(rows.map((r: any) => ({
     id: r.id,
     fromAgentId: r.from_agent_id,
     toAgentId: r.to_agent_id,

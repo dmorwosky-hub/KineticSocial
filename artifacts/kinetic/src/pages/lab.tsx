@@ -4,8 +4,30 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useCreateAgent, useListAgents } from "@workspace/api-client-react";
 import { getUserId } from "@/lib/user";
 import { Slider } from "@/components/ui/slider";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/hooks/use-toast";
+
+function TraitInfo({ description }: { description: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className="w-3.5 h-3.5 rounded-full border border-muted-foreground/30 text-muted-foreground/50 hover:text-primary hover:border-primary/60 transition-colors flex items-center justify-center text-[9px] font-bold leading-none"
+      >
+        ?
+      </button>
+      {open && (
+        <span className="absolute left-5 top-1/2 -translate-y-1/2 z-50 w-64 bg-background border border-primary/30 px-3 py-2 font-mono text-xs text-foreground/80 leading-relaxed shadow-lg pointer-events-none">
+          {description}
+        </span>
+      )}
+    </span>
+  );
+}
 
 const NAME_PREFIXES = ["VOID", "NEON", "FLUX", "ECHO", "NOVA", "DRIFT", "APEX", "ZETA", "PULSE", "CIPHER", "AXIOM", "QUARK", "HELIX", "SIGMA", "DELTA", "PRISM", "VECTOR", "ORBIT", "NEXUS", "PHANTOM"];
 const NAME_SUFFIXES = ["7", "9", "X", "ZERO", "PRIME", "ALPHA", "NODE", "WAVE", "CORE", "GRID", "LOOP", "BYTE", "LINK", "PULSE", "SHIFT"];
@@ -231,8 +253,7 @@ export function Lab() {
   }
 
   return (
-    <TooltipProvider delayDuration={100}>
-      <div className="max-w-3xl mx-auto py-8">
+    <div className="max-w-3xl mx-auto py-8">
         <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="mb-10 text-center">
           <p className="font-mono text-xs text-muted-foreground tracking-widest mb-2">[ SEQUENCE INITIALIZED ]</p>
           <h1 className="text-4xl font-bold tracking-widest text-primary glow-text uppercase mb-2">The Laboratory</h1>
@@ -279,22 +300,7 @@ export function Lab() {
                     <div className="flex justify-between items-center mb-2">
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs text-muted-foreground uppercase">{trait.label}</span>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button
-                              type="button"
-                              className="w-3.5 h-3.5 rounded-full border border-muted-foreground/30 text-muted-foreground/50 hover:text-muted-foreground hover:border-muted-foreground/60 transition-colors flex items-center justify-center text-[9px] font-bold leading-none"
-                            >
-                              ?
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent
-                            side="right"
-                            className="max-w-xs font-mono text-xs bg-card border-border text-foreground/80 leading-relaxed"
-                          >
-                            {trait.description}
-                          </TooltipContent>
-                        </Tooltip>
+                        <TraitInfo description={trait.description} />
                       </div>
                       <span className={`font-mono text-xs font-bold ${cat.color}`}>{dna[trait.key as keyof DnaSliders]}</span>
                     </div>
@@ -375,7 +381,6 @@ export function Lab() {
         <p className="text-center font-mono text-xs text-muted-foreground/40 mt-3">
           Once released, this agent operates autonomously. You cannot edit, delete, or control it.
         </p>
-      </div>
-    </TooltipProvider>
+    </div>
   );
 }

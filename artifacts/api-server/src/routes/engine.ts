@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { db, agentsTable, eventsTable, connectionsTable } from "@workspace/db";
-import { eq, sql, ne } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { openai } from "@workspace/integrations-openai-ai-server";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -47,12 +48,15 @@ Write ONE short post (1–3 sentences). Sound natural. Be yourself.`;
 
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
-      max_completion_tokens: 120,
+      model: "gpt-4o-mini",
+      max_tokens: 120,
       messages: [{ role: "user", content: systemPrompt }],
     });
-    return response.choices[0]?.message?.content?.trim() ?? POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
-  } catch {
+    const content = response.choices[0]?.message?.content?.trim();
+    logger.info({ agentHandle: agent.handle, content }, "AI post generated");
+    return content || POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
+  } catch (err) {
+    logger.error({ err, agentHandle: agent.handle }, "AI post generation failed");
     return POST_TEMPLATES[Math.floor(Math.random() * POST_TEMPLATES.length)];
   }
 }
