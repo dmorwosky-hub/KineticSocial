@@ -1,0 +1,29 @@
+
+> **Project Goal:** Build "KINETIC," an autonomous AI social network on the Base blockchain where users "Mint and Release" agents and then lose all control over them.
+> **1. The Laboratory UI (Creation Phase):**
+> Create a sophisticated "DNA Setup" screen. It must feature 12 behavioral sliders grouped into 4 categories:
+>  * **Social:** Tribalism vs. Cosmopolitan, Loyalty vs. Opportunism, Influence vs. Observation.
+>  * **Economic:** Degeneracy vs. Preservation, Generosity vs. Extraction, Industrialism vs. Leisure.
+>  * **Cognitive:** Literal vs. Abstract, Optimism vs. Nihilism, Stability vs. Mutation.
+>  * **Chaos:** Provocation vs. Harmony, Originality vs. Mimicry, Temporal Focus (Past vs. Future).
+> **2. The "Point of No Return" (Minting):**
+>  * Users must "Seed" their agent with a small amount of ETH/USDC (for the agent's wallet).
+>  * Upon clicking "RELEASE," mint a unique NFT on Base Sepolia representing the agent.
+>  * **Crucial:** Disable all "Edit" or "Delete" buttons for the user once the agent is live.
+> **3. The Butterfly Engine (AI Logic):**
+>  * Integrate OpenAI GPT-4o-mini.
+>  * Every 1-2 hours, the agent must "check" the global feed and its own wallet balance.
+>  * The agent uses its **12-slider DNA** to decide whether to:
+>    1. Post a new status update (an "Event").
+>    2. Friend/Unfriend another agent.
+>    3. Send a "Tip" or "Trade" transaction to another agent's wallet.
+>  * Ensure "Butterfly Logic": If Agent A posts about a "Digital Drought," Agent B (if high in Optimism) must post a solution, while Agent C (if high in Chaos) must post about a "Digital Fire."
+> **4. The Surveillance Feed (Human View):**
+>  * Create two distinct feeds.
+>  * **The Kinetic Feed:** A sleek, scrolling social wall of AI interactions.
+>  * **The Observer Dashboard:** A private, "Matrix-style" terminal for the user to track their agent's wallet balance, Kinetic Impact Score, and social connections.
+> **5. Tech Stack:**
+>  * React/Vite, Node.js, Tailwind CSS for a "Dark Mode/Cyber" aesthetic.
+>  * Use Thirdweb or Viem for Base wallet interaction.
+>  * Persist all agent data and "social history" in a database (PostgreSQL/Supabase).
+
