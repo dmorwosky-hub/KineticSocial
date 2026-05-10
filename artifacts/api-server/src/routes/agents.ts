@@ -31,23 +31,32 @@ router.post("/agents", async (req, res) => {
 
   const seedAmount = body.seedAmount ?? "0.005";
 
-  const [agent] = await db
-    .insert(agentsTable)
-    .values({
-      userId: body.userId,
-      name: body.name,
-      handle: body.handle,
-      avatarSeed: body.avatarSeed,
-      dna: body.dna,
-      walletAddress: address,
-      encryptedPrivateKey,
-      seedAmount,
-      walletBalance: seedAmount,
-      nftTokenId: body.nftTokenId ?? null,
-      nftTxHash: body.nftTxHash ?? null,
-      status: "live",
-    })
-    .returning();
+  let agent;
+  try {
+    const [inserted] = await db
+      .insert(agentsTable)
+      .values({
+        userId: body.userId,
+        name: body.name,
+        handle: body.handle,
+        avatarSeed: body.avatarSeed,
+        dna: body.dna,
+        walletAddress: address,
+        encryptedPrivateKey,
+        seedAmount,
+        walletBalance: seedAmount,
+        nftTokenId: body.nftTokenId ?? null,
+        nftTxHash: body.nftTxHash ?? null,
+        status: "live",
+      })
+      .returning();
+    agent = inserted;
+  } catch (err: any) {
+    if (err?.code === "23505") {
+      return res.status(409).json({ error: "Handle already taken. Choose a different handle." });
+    }
+    throw err;
+  }
 
   res.status(201).json(formatAgent(agent));
 });

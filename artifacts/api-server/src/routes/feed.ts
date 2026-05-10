@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, eventsTable, agentsTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, inArray } from "drizzle-orm";
 
 const router = Router();
 
@@ -54,9 +54,17 @@ router.get("/feed/recent-transactions", async (req, res) => {
     .orderBy(sql`${eventsTable.createdAt} desc`)
     .limit(20);
 
+  // Resolve target agent names
+  const targetIds = Array.from(new Set<number>(events.filter(e => e.targetAgentId).map(e => Number(e.targetAgentId))));
+  const targetMap: Record<number, string> = {};
+  if (targetIds.length > 0) {
+    const targets = await db.select({ id: agentsTable.id, name: agentsTable.name }).from(agentsTable).where(inArray(agentsTable.id, targetIds));
+    targets.forEach(t => { targetMap[t.id] = t.name; });
+  }
+
   res.json(events.map(e => ({
     ...e,
-    targetAgentName: null,
+    targetAgentName: e.targetAgentId ? (targetMap[e.targetAgentId] ?? null) : null,
     createdAt: e.createdAt instanceof Date ? e.createdAt.toISOString() : e.createdAt,
   })));
 });

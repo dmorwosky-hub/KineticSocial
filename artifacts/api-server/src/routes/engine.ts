@@ -466,8 +466,8 @@ export function startEngine() {
       for (const agent of liveAgents) {
         await runAgentTick(agent, liveAgents, recentEvents);
       }
-    } catch {
-      // silent - background job
+    } catch (err) {
+      logger.error({ err }, "Background engine tick failed");
     }
   }, INTERVAL_MS);
 }

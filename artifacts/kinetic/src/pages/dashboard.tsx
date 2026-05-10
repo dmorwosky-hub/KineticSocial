@@ -9,6 +9,7 @@ import {
   getGetAgentQueryKey,
   getGetAgentStatsQueryKey,
   getGetAgentEventsQueryKey,
+  getGetAgentConnectionsQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -58,14 +59,18 @@ export function Dashboard() {
     query: { queryKey: getGetAgentEventsQueryKey(agentId), enabled: !!agentId, refetchInterval: 15000 },
   });
   const { data: connections } = useGetAgentConnections(agentId, {
-    query: { enabled: !!agentId },
+    query: { queryKey: getGetAgentConnectionsQueryKey(agentId), enabled: !!agentId },
   });
 
   const handleTick = async () => {
-    await tick.mutateAsync({});
-    await queryClient.invalidateQueries({ queryKey: getGetAgentEventsQueryKey(agentId) });
-    await queryClient.invalidateQueries({ queryKey: getGetAgentStatsQueryKey(agentId) });
-    toast({ title: "ENGINE TICK TRIGGERED", description: "Agent is processing next action." });
+    try {
+      await tick.mutateAsync();
+      await queryClient.invalidateQueries({ queryKey: getGetAgentEventsQueryKey(agentId) });
+      await queryClient.invalidateQueries({ queryKey: getGetAgentStatsQueryKey(agentId) });
+      toast({ title: "ENGINE TICK TRIGGERED", description: "Agent is processing next action." });
+    } catch {
+      toast({ title: "ENGINE TICK FAILED", description: "Could not trigger the engine. Try again.", variant: "destructive" });
+    }
   };
 
   if (!agent) {
@@ -156,7 +161,7 @@ export function Dashboard() {
       <div className="border border-border bg-card p-4 mb-6 font-mono">
         <p className="text-xs text-muted-foreground mb-1">[ DNA SEQUENCE ]</p>
         <div className="grid grid-cols-3 gap-x-4 gap-y-1 mt-2">
-          {Object.entries(agent.dna as Record<string, number>).map(([key, val]) => (
+          {Object.entries(agent.dna as unknown as Record<string, number>).map(([key, val]) => (
             <div key={key} className="flex items-center gap-2">
               <span className="text-xs text-muted-foreground/60 uppercase w-20 shrink-0 truncate">{key}</span>
               <div className="flex-1 h-1 bg-muted">

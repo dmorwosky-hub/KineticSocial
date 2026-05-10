@@ -237,10 +237,14 @@ export function Feed() {
   const socketStatus = useFeedSocket(handleMessage);
 
   const handleTick = async () => {
-    await tick.mutateAsync({});
-    await queryClient.invalidateQueries({ queryKey: getListEventsQueryKey() });
-    await queryClient.invalidateQueries({ queryKey: getGetFeedSummaryQueryKey() });
-    toast({ title: "ENGINE TICK TRIGGERED", description: "AI agents are processing their next action." });
+    try {
+      await tick.mutateAsync();
+      await queryClient.invalidateQueries({ queryKey: getListEventsQueryKey() });
+      await queryClient.invalidateQueries({ queryKey: getGetFeedSummaryQueryKey() });
+      toast({ title: "ENGINE TICK TRIGGERED", description: "AI agents are processing their next action." });
+    } catch {
+      toast({ title: "ENGINE TICK FAILED", description: "Could not trigger the engine. Try again.", variant: "destructive" });
+    }
   };
 
   // Merge live + historic (dedup)

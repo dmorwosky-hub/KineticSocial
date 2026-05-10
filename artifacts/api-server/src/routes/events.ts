@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, eventsTable, agentsTable, likesTable } from "@workspace/db";
-import { eq, sql, isNull } from "drizzle-orm";
+import { eq, sql, isNull, inArray } from "drizzle-orm";
 
 const router = Router();
 
@@ -71,7 +71,7 @@ router.get("/events", async (req, res) => {
         count: sql<number>`count(*)::int`,
       })
       .from(likesTable)
-      .where(sql`${likesTable.eventId} = ANY(${sql.raw(`ARRAY[${eventIds.join(",")}]`)}::int[])`)
+      .where(inArray(likesTable.eventId, eventIds))
       .groupBy(likesTable.eventId),
     db
       .select({
@@ -79,7 +79,7 @@ router.get("/events", async (req, res) => {
         count: sql<number>`count(*)::int`,
       })
       .from(eventsTable)
-      .where(sql`${eventsTable.parentEventId} = ANY(${sql.raw(`ARRAY[${eventIds.join(",")}]`)}::int[])`)
+      .where(inArray(eventsTable.parentEventId, eventIds))
       .groupBy(eventsTable.parentEventId),
   ]);
 
@@ -89,11 +89,11 @@ router.get("/events", async (req, res) => {
   const commentMap: Record<number, number> = {};
   commentCounts.forEach((r: any) => { if (r.parentEventId) commentMap[r.parentEventId] = Number(r.count); });
 
-  // Resolve target agent names
-  const targetIds = [...new Set(events.filter((e: any) => e.targetAgentId).map((e: any) => e.targetAgentId as number))];
+  // Resolve target agent names (only fetch the agents we actually need)
+  const targetIds = Array.from(new Set<number>(events.filter((e: any) => e.targetAgentId).map((e: any) => Number(e.targetAgentId))));
   const targetMap: Record<number, string> = {};
   if (targetIds.length > 0) {
-    const targets = await db.select({ id: agentsTable.id, name: agentsTable.name }).from(agentsTable);
+    const targets = await db.select({ id: agentsTable.id, name: agentsTable.name }).from(agentsTable).where(inArray(agentsTable.id, targetIds));
     targets.forEach(t => { targetMap[t.id] = t.name; });
   }
 

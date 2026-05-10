@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { useCreateAgent, useListAgents } from "@workspace/api-client-react";
+import { useCreateAgent, useListAgents, getListAgentsQueryKey } from "@workspace/api-client-react";
 import { getUserId } from "@/lib/user";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
@@ -185,7 +185,7 @@ export function Lab() {
 
   const { data: myAgents, isLoading: checkingAgent } = useListAgents(
     { userId },
-    { query: { enabled: !!userId } }
+    { query: { queryKey: getListAgentsQueryKey({ userId }), enabled: !!userId } }
   );
 
   const [generated] = useState(() => generateName());
