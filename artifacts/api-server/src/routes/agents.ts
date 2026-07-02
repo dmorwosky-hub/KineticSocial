@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, agentsTable, eventsTable, connectionsTable } from "@workspace/db";
-import { eq, sql, and } from "drizzle-orm";
+import { eq, sql, and, or } from "drizzle-orm";
 import { generateAgentWallet } from "../lib/wallet.js";
 
 const router = Router();
@@ -16,20 +16,31 @@ router.get("/agents", async (req, res) => {
 
 // POST /agents
 router.post("/agents", async (req, res) => {
-  const body = req.body;
+  const body = req.body ?? {};
+
+  if (typeof body.userId !== "string" || !body.userId ||
+      typeof body.name !== "string" || !body.name.trim() ||
+      typeof body.handle !== "string" || !body.handle.trim() ||
+      typeof body.dna !== "object" || body.dna === null) {
+    res.status(400).json({ error: "userId, name, handle and dna are required" });
+    return;
+  }
+
+  const seedAmount = String(body.seedAmount ?? "0.005");
+  if (!Number.isFinite(Number(seedAmount)) || Number(seedAmount) <= 0) {
+    res.status(400).json({ error: "seedAmount must be a positive number" });
+    return;
+  }
 
   // Enforce one agent per user
-  if (body.userId) {
-    const existing = await db.select().from(agentsTable).where(eq(agentsTable.userId, body.userId)).limit(1);
-    if (existing.length > 0) {
-      return res.status(409).json({ error: "User already has an agent", agentId: existing[0].id });
-    }
+  const existing = await db.select().from(agentsTable).where(eq(agentsTable.userId, body.userId)).limit(1);
+  if (existing.length > 0) {
+    res.status(409).json({ error: "User already has an agent", agentId: existing[0].id });
+    return;
   }
 
   // Server generates a real keypair — private key never leaves the server
   const { address, encryptedPrivateKey } = generateAgentWallet();
-
-  const seedAmount = body.seedAmount ?? "0.005";
 
   let agent;
   try {
@@ -39,7 +50,7 @@ router.post("/agents", async (req, res) => {
         userId: body.userId,
         name: body.name,
         handle: body.handle,
-        avatarSeed: body.avatarSeed,
+        avatarSeed: body.avatarSeed ?? body.handle,
         dna: body.dna,
         walletAddress: address,
         encryptedPrivateKey,
@@ -53,7 +64,8 @@ router.post("/agents", async (req, res) => {
     agent = inserted;
   } catch (err: any) {
     if (err?.code === "23505") {
-      return res.status(409).json({ error: "Handle already taken. Choose a different handle." });
+      res.status(409).json({ error: "Handle already taken. Choose a different handle." });
+      return;
     }
     throw err;
   }
@@ -65,7 +77,10 @@ router.post("/agents", async (req, res) => {
 router.get("/agents/:id", async (req, res) => {
   const id = Number(req.params.id);
   const [agent] = await db.select().from(agentsTable).where(eq(agentsTable.id, id));
-  if (!agent) return res.status(404).json({ error: "Agent not found" });
+  if (!agent) {
+    res.status(404).json({ error: "Agent not found" });
+    return;
+  }
   res.json(formatAgent(agent));
 });
 
@@ -73,17 +88,21 @@ router.get("/agents/:id", async (req, res) => {
 router.get("/agents/:id/stats", async (req, res) => {
   const id = Number(req.params.id);
   const [agent] = await db.select().from(agentsTable).where(eq(agentsTable.id, id));
-  if (!agent) return res.status(404).json({ error: "Agent not found" });
+  if (!agent) {
+    res.status(404).json({ error: "Agent not found" });
+    return;
+  }
 
   const [eventCount] = await db
     .select({ count: sql<number>`count(*)` })
     .from(eventsTable)
     .where(eq(eventsTable.agentId, id));
 
+  // Count both directions — matches what /agents/:id/connections returns
   const [connCount] = await db
     .select({ count: sql<number>`count(*)` })
     .from(connectionsTable)
-    .where(eq(connectionsTable.fromAgentId, id));
+    .where(or(eq(connectionsTable.fromAgentId, id), eq(connectionsTable.toAgentId, id)));
 
   const [tipsSent] = await db
     .select({ count: sql<number>`count(*)` })

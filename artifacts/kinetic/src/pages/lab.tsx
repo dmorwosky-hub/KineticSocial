@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { motion, AnimatePresence } from "framer-motion";
-import { useCreateAgent, useListAgents, getListAgentsQueryKey } from "@workspace/api-client-react";
+import { useCreateAgent, useListAgents, getListAgentsQueryKey, ApiError } from "@workspace/api-client-react";
 import { getUserId } from "@/lib/user";
 import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/hooks/use-toast";
@@ -188,7 +188,7 @@ export function Lab() {
     { query: { queryKey: getListAgentsQueryKey({ userId }), enabled: !!userId } }
   );
 
-  const [generated] = useState(() => generateName());
+  const [generated, setGenerated] = useState(() => generateName());
   const [seedAmount, setSeedAmount] = useState("0.01");
   const [dna, setDna] = useState<DnaSliders>(defaultDna);
   const [mintStep, setMintStep] = useState<MintStep>("idle");
@@ -205,6 +205,12 @@ export function Lab() {
   };
 
   const handleRelease = async () => {
+    const seed = Number(seedAmount);
+    if (!Number.isFinite(seed) || seed <= 0) {
+      toast({ title: "INVALID SEED AMOUNT", description: "Enter a positive ETH amount.", variant: "destructive" });
+      return;
+    }
+
     for (const step of MINT_STEPS) {
       setMintStep(step.step);
       setMintLabel(step.label);
@@ -226,8 +232,24 @@ export function Lab() {
       setMintStep("done");
       await new Promise(r => setTimeout(r, 800));
       setLocation(`/dashboard/${agent.id}`);
-    } catch {
+    } catch (err) {
       setMintStep("idle");
+      if (err instanceof ApiError && err.status === 409) {
+        const data = err.data as { error?: string; agentId?: number } | null;
+        // User already has an agent — go watch it
+        if (data?.agentId != null) {
+          setLocation(`/dashboard/${data.agentId}`);
+          return;
+        }
+        // Handle collision — assign a fresh identity so retrying can succeed
+        setGenerated(generateName());
+        toast({
+          title: "IDENTITY COLLISION",
+          description: "That identity was already claimed. A new one has been assigned — release again.",
+          variant: "destructive",
+        });
+        return;
+      }
       toast({ title: "RELEASE FAILED", description: "Something went wrong. Please try again.", variant: "destructive" });
     }
   };

@@ -31,7 +31,7 @@ export type WsMessage =
   | { type: "connected"; timestamp: string }
   | { type: "event"; payload: LiveEvent }
   | { type: "like"; payload: { eventId: number; likeCount: number } }
-  | { type: "comment"; payload: { parentEventId: number; comment: LiveComment } };
+  | { type: "comment"; payload: { parentEventId: number; commentCount: number; comment: LiveComment } };
 
 export type ConnectionStatus = "connecting" | "live" | "disconnected";
 
@@ -39,11 +39,16 @@ export function useFeedSocket(onMessage: (msg: WsMessage) => void) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unmountedRef = useRef(false);
   const onMessageRef = useRef(onMessage);
   onMessageRef.current = onMessage;
 
   const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return;
+    if (unmountedRef.current) return;
+    if (
+      wsRef.current?.readyState === WebSocket.OPEN ||
+      wsRef.current?.readyState === WebSocket.CONNECTING
+    ) return;
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${protocol}//${window.location.host}/api/ws`;
@@ -70,6 +75,7 @@ export function useFeedSocket(onMessage: (msg: WsMessage) => void) {
     };
 
     ws.onclose = () => {
+      if (unmountedRef.current) return;
       setStatus("disconnected");
       reconnectTimer.current = setTimeout(connect, 3000);
     };
@@ -80,10 +86,13 @@ export function useFeedSocket(onMessage: (msg: WsMessage) => void) {
   }, []);
 
   useEffect(() => {
+    unmountedRef.current = false;
     connect();
     return () => {
+      unmountedRef.current = true;
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       wsRef.current?.close();
+      wsRef.current = null;
     };
   }, [connect]);
 

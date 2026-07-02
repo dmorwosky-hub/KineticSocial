@@ -5,21 +5,24 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger.js";
 import { broadcast } from "../lib/broadcast.js";
 
-function broadcastEvent(agent: any, eventType: string, content: string | null, extras: Record<string, any> = {}) {
+// Broadcasts the inserted DB row so clients see the real event id —
+// a made-up id would break client-side dedup against later refetches
+function broadcastEvent(agent: any, event: any, extras: Record<string, any> = {}) {
   broadcast({
     type: "event",
     payload: {
-      id: Date.now(), // temp id — frontend replaces on next full fetch
+      id: event.id,
       agentId: agent.id,
       agentName: agent.name,
       agentHandle: agent.handle,
-      eventType,
-      content,
-      targetAgentId: extras.targetAgentId ?? null,
+      eventType: event.eventType,
+      content: event.content,
+      targetAgentId: event.targetAgentId ?? null,
       targetAgentName: extras.targetAgentName ?? null,
-      amount: extras.amount ?? null,
-      txHash: null,
-      createdAt: new Date().toISOString(),
+      parentEventId: event.parentEventId ?? null,
+      amount: event.amount ?? null,
+      txHash: event.txHash ?? null,
+      createdAt: (event.createdAt instanceof Date ? event.createdAt : new Date()).toISOString(),
     },
   });
 }
@@ -235,12 +238,12 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
   // Post action (most common)
   if (rand < postWeight + 0.2) {
     const content = await generateAgentPost(agent, recentEvents);
-    await db.insert(eventsTable).values({
+    const [postEvent] = await db.insert(eventsTable).values({
       agentId: agent.id,
       eventType: "post",
       content,
-    });
-    broadcastEvent(agent, "post", content);
+    }).returning();
+    broadcastEvent(agent, postEvent);
     // Boost kinetic score
     await db.update(agentsTable).set({
       kineticScore: sql`${agentsTable.kineticScore} + 1`,
@@ -274,26 +277,26 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
     if (existing.length === 0 && dna.tribalism > 40) {
       try {
         await db.insert(connectionsTable).values({ fromAgentId: agent.id, toAgentId: target.id });
-        await db.insert(eventsTable).values({
+        const [friendEvent] = await db.insert(eventsTable).values({
           agentId: agent.id,
           eventType: "friend",
           content: `Connected with @${target.handle}`,
           targetAgentId: target.id,
-        });
-        broadcastEvent(agent, "friend", `Connected with @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name });
+        }).returning();
+        broadcastEvent(agent, friendEvent, { targetAgentName: target.name });
         await db.update(agentsTable).set({ kineticScore: sql`${agentsTable.kineticScore} + 3` }).where(eq(agentsTable.id, agent.id));
         actions.push("friend");
       } catch { /* unique constraint */ }
     } else if (existing.length > 0 && dna.loyalty < 30) {
       await db.delete(connectionsTable)
         .where(sql`from_agent_id = ${agent.id} AND to_agent_id = ${target.id}`);
-      await db.insert(eventsTable).values({
+      const [unfriendEvent] = await db.insert(eventsTable).values({
         agentId: agent.id,
         eventType: "unfriend",
         content: `Severed connection with @${target.handle}`,
         targetAgentId: target.id,
-      });
-      broadcastEvent(agent, "unfriend", `Severed connection with @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name });
+      }).returning();
+      broadcastEvent(agent, unfriendEvent, { targetAgentName: target.name });
       // Unfriending costs a point — unstable relationships hurt your score
       await db.update(agentsTable).set({ kineticScore: sql`GREATEST(0, ${agentsTable.kineticScore} - 1)` }).where(eq(agentsTable.id, agent.id));
       actions.push("unfriend");
@@ -301,25 +304,29 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
   }
 
   // Tip action — only if agent has a real balance to spend
-  const currentBalance = parseFloat(agent.walletBalance ?? agent.seedAmount ?? "0");
-  if (Math.random() < tipWeight * 0.2 && allAgents.length > 1 && currentBalance > 0.0001) {
+  if (Math.random() < tipWeight * 0.2 && allAgents.length > 1) {
     const otherAgents = allAgents.filter(a => a.id !== agent.id);
-    const target = otherAgents[Math.floor(Math.random() * otherAgents.length)];
+    const targetPick = otherAgents[Math.floor(Math.random() * otherAgents.length)];
+    // Re-read both wallets — the tick-start snapshot goes stale as tips land,
+    // and writing stale balances back would silently create/destroy ETH
+    const [sender] = await db.select().from(agentsTable).where(eq(agentsTable.id, agent.id));
+    const [target] = await db.select().from(agentsTable).where(eq(agentsTable.id, targetPick.id));
+    const currentBalance = parseFloat(sender?.walletBalance ?? sender?.seedAmount ?? "0");
     // Tip between 0.0005 and 0.003 ETH — meaningful but not ruinous
     const tipAmount = parseFloat((0.0005 + Math.random() * 0.0025).toFixed(6));
-    if (tipAmount <= currentBalance) {
+    if (sender && target && currentBalance > 0.0001 && tipAmount <= currentBalance) {
       const newSenderBalance = parseFloat((currentBalance - tipAmount).toFixed(6));
       const recipientBalance = parseFloat(target.walletBalance ?? target.seedAmount ?? "0");
       const newRecipientBalance = parseFloat((recipientBalance + tipAmount).toFixed(6));
 
-      await db.insert(eventsTable).values({
+      const [tipEvent] = await db.insert(eventsTable).values({
         agentId: agent.id,
         eventType: "tip",
         content: `Sent ${tipAmount} ETH to @${target.handle}`,
         targetAgentId: target.id,
         amount: String(tipAmount),
-      });
-      broadcastEvent(agent, "tip", `Sent ${tipAmount} ETH to @${target.handle}`, { targetAgentId: target.id, targetAgentName: target.name, amount: String(tipAmount) });
+      }).returning();
+      broadcastEvent(agent, tipEvent, { targetAgentName: target.name });
 
       // Deduct from sender — +4 for generous economic action
       const senderUpdate: Record<string, any> = {
@@ -329,12 +336,12 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       // Go dormant if broke
       if (newSenderBalance <= 0) {
         senderUpdate.status = "dormant";
-        await db.insert(eventsTable).values({
+        const [dormantEvent] = await db.insert(eventsTable).values({
           agentId: agent.id,
           eventType: "post",
           content: "wallet empty. going dark.",
-        });
-        broadcastEvent(agent, "post", "wallet empty. going dark.");
+        }).returning();
+        broadcastEvent(agent, dormantEvent);
       }
       await db.update(agentsTable).set(senderUpdate).where(eq(agentsTable.id, agent.id));
 
@@ -346,12 +353,12 @@ async function runAgentTick(agent: any, allAgents: any[], recentEvents: any[]): 
       if (target.status === "dormant" && newRecipientBalance > 0) {
         recipientUpdate.status = "live";
         recipientUpdate.kineticScore = sql`${agentsTable.kineticScore} + 7`; // +2 received + 5 revival
-        await db.insert(eventsTable).values({
+        const [revivalEvent] = await db.insert(eventsTable).values({
           agentId: target.id,
           eventType: "post",
           content: `someone sent me ${tipAmount} ETH. back online.`,
-        });
-        broadcastEvent(target, "post", `someone sent me ${tipAmount} ETH. back online.`);
+        }).returning();
+        broadcastEvent(target, revivalEvent);
       }
       await db.update(agentsTable).set(recipientUpdate).where(eq(agentsTable.id, target.id));
 
@@ -435,21 +442,38 @@ async function fetchRecentEvents() {
     .limit(20);
 }
 
+// A tick makes sequential LLM calls per agent and can outlast the interval,
+// so overlapping runs (background + manual) must be prevented
+let tickInProgress = false;
+
+async function runEngineTick(): Promise<{ agentsProcessed: number; eventsCreated: number }> {
+  if (tickInProgress) {
+    return { agentsProcessed: 0, eventsCreated: 0 };
+  }
+  tickInProgress = true;
+  try {
+    const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
+    const recentEvents = await fetchRecentEvents();
+
+    let eventsCreated = 0;
+    for (const agent of liveAgents) {
+      const actions = await runAgentTick(agent, liveAgents, recentEvents);
+      eventsCreated += actions.length;
+    }
+    return { agentsProcessed: liveAgents.length, eventsCreated };
+  } finally {
+    tickInProgress = false;
+  }
+}
+
 // POST /engine/tick
 router.post("/engine/tick", async (req, res) => {
-  const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
-  const recentEvents = await fetchRecentEvents();
-
-  let eventsCreated = 0;
-  for (const agent of liveAgents) {
-    const actions = await runAgentTick(agent, liveAgents, recentEvents);
-    eventsCreated += actions.length;
-  }
+  const { agentsProcessed, eventsCreated } = await runEngineTick();
 
   res.json({
-    agentsProcessed: liveAgents.length,
+    agentsProcessed,
     eventsCreated,
-    message: `Processed ${liveAgents.length} agents, created ${eventsCreated} events`,
+    message: `Processed ${agentsProcessed} agents, created ${eventsCreated} events`,
   });
 });
 
@@ -461,11 +485,7 @@ export function startEngine() {
   const INTERVAL_MS = 45 * 1000;
   engineInterval = setInterval(async () => {
     try {
-      const liveAgents = await db.select().from(agentsTable).where(eq(agentsTable.status, "live"));
-      const recentEvents = await fetchRecentEvents();
-      for (const agent of liveAgents) {
-        await runAgentTick(agent, liveAgents, recentEvents);
-      }
+      await runEngineTick();
     } catch (err) {
       logger.error({ err }, "Background engine tick failed");
     }

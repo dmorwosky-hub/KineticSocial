@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "crypto";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 const ALGORITHM = "aes-256-gcm";
@@ -8,7 +8,6 @@ function getDerivedKey(): Buffer {
   const secret = process.env[KEY_ENV];
   if (!secret) throw new Error(`${KEY_ENV} env var is required for wallet encryption`);
   // Derive a 32-byte key by hashing the secret
-  const { createHash } = require("crypto");
   return createHash("sha256").update(secret).digest();
 }
 
