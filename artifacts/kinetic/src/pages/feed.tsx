@@ -223,7 +223,7 @@ export function Feed() {
       likeCountsRef.current[msg.payload.eventId] = msg.payload.likeCount;
       setLikeCountsVersion(v => v + 1);
     } else if (msg.type === "comment") {
-      const { parentEventId, comment, commentCount } = msg.payload as any;
+      const { parentEventId, comment, commentCount } = msg.payload;
       setLiveComments(prev => {
         const existing = prev[parentEventId] ?? [];
         if (existing.some(c => c.id === comment.id)) return prev;
